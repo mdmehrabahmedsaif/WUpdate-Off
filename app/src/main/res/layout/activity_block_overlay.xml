@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_dark"
+    android:gravity="center"
+    android:padding="24dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_centerInParent="true"
+        android:orientation="vertical"
+        android:gravity="center">
+
+        <!-- Shield Logo with subtle shadow / margin -->
+        <ImageView
+            android:id="@+id/img_shield"
+            android:layout_width="140dp"
+            android:layout_height="140dp"
+            android:src="@drawable/ic_shield_logo"
+            android:contentDescription="Shield Locked"
+            android:layout_marginBottom="32dp" />
+
+        <!-- Small Category Tag -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="WUPDATE SHIELD ACTIVE"
+            android:textColor="#00D46A"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.2"
+            android:layout_marginBottom="12dp" />
+
+        <!-- Title -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Updates &amp; Channels Locked"
+            android:textColor="@color/text_primary"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:layout_marginBottom="8dp" />
+
+        <!-- Description -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Real-time shield is protecting you from distraction. Tap below to return to your chats."
+            android:textColor="@color/text_secondary"
+            android:textSize="14sp"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.2"
+            android:layout_marginBottom="40dp"
+            android:paddingHorizontal="24dp" />
+
+        <!-- Go Back Button -->
+        <Button
+            android:id="@+id/btn_back_to_chats"
+            android:layout_width="220dp"
+            android:layout_height="48dp"
+            android:background="@drawable/btn_overlay_back"
+            android:text="Return to Chats"
+            android:textColor="#00D46A"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textAllCaps="false"
+            android:elevation="0dp"
+            android:stateListAnimator="@null" />
+
+    </LinearLayout>
+
+</RelativeLayout>

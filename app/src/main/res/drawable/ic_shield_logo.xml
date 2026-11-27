@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    
+    <!-- Dark elegant glow background circle -->
+    <path
+        android:pathData="M256,256m-240,0a240,240 0,1 1,480 0a240,240 0,1 1,-480 0"
+        android:fillColor="#111827" />
+        
+    <!-- Outer Shield Boundary -->
+    <path
+        android:pathData="M256,70 C340,70 380,95 400,120 C400,240 370,350 256,430 C142,350 112,240 112,120 C132,95 172,70 256,70 Z"
+        android:fillColor="#00D46A" />
+
+    <!-- Inner Shield for depth -->
+    <path
+        android:pathData="M256,90 C325,90 358,111 376,132 C376,232 349,328 256,398 C163,328 136,232 136,132 C154,111 187,90 256,90 Z"
+        android:fillColor="#1F2937" />
+
+    <!-- Power Off / Block Icon inside shield -->
+    <path
+        android:pathData="M256,150 L256,250"
+        android:strokeColor="#FF3B30"
+        android:strokeWidth="20"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    
+    <path
+        android:pathData="M196,206 A85,85 0,1,0 316,206"
+        android:strokeColor="#FF3B30"
+        android:strokeWidth="20"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>
