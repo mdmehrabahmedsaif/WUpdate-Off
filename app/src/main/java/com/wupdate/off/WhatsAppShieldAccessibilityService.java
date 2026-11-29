@@ -1656,6 +1656,7 @@ public class WhatsAppShieldAccessibilityService extends AccessibilityService {
         // First inspect live window hierarchy (authoritative over possibly stale currentActivity)
         int firstNavState = NAV_NONE;
         boolean firstHasComposer = false;
+        boolean firstIsForwardPickerUi = false;
         for (int rIdx = 0; rIdx < roots.size(); rIdx++) {
             AccessibilityNodeInfo root = roots.get(rIdx);
             if (root == null) continue;
@@ -1663,37 +1664,51 @@ public class WhatsAppShieldAccessibilityService extends AccessibilityService {
             // 1 IPC: check bottom_nav state once for this root
             int navState = getBottomNavState(root, sw, sh);
             boolean hasComposer = isChatConversationOpen(root);
-            if (rIdx == 0) {
-                firstNavState = navState;
-                firstHasComposer = hasComposer;
-            }
 
             // 1. Updates tab selected on bottom_nav OR updates_list sliding onto screen -> immediate curtain + Chats switch
             if (navState == NAV_UPDATES || isUpdatesListVisibleOnScreen(root, sw, sh)) {
                 return THREAT_UPDATES_TAB;
             }
 
-            // 2. Status playback / Status viewer / Status list
-            if (isStatusScreenDetected(root, allowDeepWalk, navState, hasComposer)) {
+            // 2. Status playback / viewer (highest priority, checked unconditionally)
+            if (hasStatusPlaybackSignal(root)) {
                 return THREAT_STATUS;
             }
 
-            // 3. Channels / Newsletters / Channel Directory / Channel Info (runs fast 3-IPC toolbar check even during transitions!)
-            if (isChannelScreenDetected(root, allowDeepWalk, navState, hasComposer, sw, sh)) {
+            int pickerState = 0;
+            if (navState == NAV_NONE && !hasComposer) {
+                pickerState = detectForwardPickerState(root, sw, sh);
+            }
+            boolean isForwardPicker = (pickerState != 0);
+            if (rIdx == 0) {
+                firstNavState = navState;
+                firstHasComposer = hasComposer;
+                firstIsForwardPickerUi = (pickerState == 2);
+            }
+
+            // 3. Status list / My Statuses / Status Privacy
+            if (isStatusScreenDetected(root, allowDeepWalk, navState, hasComposer, isForwardPicker)) {
+                return THREAT_STATUS;
+            }
+
+            // 4. Channels / Newsletters / Channel Directory / Channel Info (runs fast 3-IPC toolbar check even during transitions!)
+            if (isChannelScreenDetected(root, allowDeepWalk, navState, hasComposer, isForwardPicker, sw, sh)) {
                 return THREAT_CHANNEL;
             }
 
-            // 4. Fallback: Updates tab active via headers
-            if (navState == NAV_NONE && !hasComposer && isUpdatesTabScreenActive(root)) {
+            // 5. Fallback: Updates tab active via headers
+            if (navState == NAV_NONE && !hasComposer && !isForwardPicker && isUpdatesTabScreenActive(root)) {
                 return THREAT_UPDATES_TAB;
             }
         }
 
-        // If live roots show we are safely on Chats/Calls/Communities or a normal chat conversation,
+        // If live roots show we are safely on Chats/Calls/Communities, a normal chat, or Forward/ContactPicker,
         // clear any stale blocked activity name so we don't loop BACK.
-        if (firstNavState == NAV_SAFE_HOME || firstHasComposer) {
+        if (firstNavState == NAV_SAFE_HOME || firstHasComposer || firstIsForwardPickerUi) {
             currentActivity = "";
-            isLastKnownSafeChat = true; // Enable relaxed throttling
+            if (firstNavState == NAV_SAFE_HOME || firstHasComposer) {
+                isLastKnownSafeChat = true; // Enable relaxed throttling
+            }
             return THREAT_NONE;
         }
 
@@ -1789,7 +1804,7 @@ public class WhatsAppShieldAccessibilityService extends AccessibilityService {
         // Exclude generic Android/WhatsApp widgets or safe activities
         if (lower.contains("homeactivity") || lower.contains("conversation") ||
             lower.contains("settings") || lower.contains("mediapicker") ||
-            lower.contains("contactpicker")) {
+            lower.contains("contactpicker") || lower.contains("forwardpicker")) {
             return false;
         }
         for (String kw : BLOCKED_ACTIVITY_KEYWORDS) {
@@ -1798,12 +1813,10 @@ public class WhatsAppShieldAccessibilityService extends AccessibilityService {
         return false;
     }
 
-    private boolean isStatusScreenDetected(AccessibilityNodeInfo root, boolean allowDeepWalk,
-                                           int navState, boolean hasComposer) {
+    private boolean hasStatusPlaybackSignal(AccessibilityNodeInfo root) {
         if (root == null) return false;
         String prefix = getPkgIdPrefix(root);
-
-        // Status Viewer / Playback IDs (can launch over anything) — check top 4 actual playback IDs first
+        // Status Viewer / Playback IDs (can launch over anything)
         String[] playbackIds = {
             "status_playback", "status_progress_bars", "status_header", "status_reply"
         };
@@ -1817,10 +1830,53 @@ public class WhatsAppShieldAccessibilityService extends AccessibilityService {
                 }
             } catch (Exception ignored) {}
         }
+        return false;
+    }
 
-        // If inside a normal Home tab (Chats / Calls / Communities) or a Chat conversation,
-        // ignore background ViewPager status list nodes or message text.
-        if (hasComposer || navState == NAV_SAFE_HOME) {
+    private int detectForwardPickerState(AccessibilityNodeInfo root, int sw, int sh) {
+        if (isForwardOrContactPickerUi(root, sw, sh)) {
+            return 2; // Confirmed by live UI hierarchy
+        }
+        String actLower = currentActivity != null ? currentActivity.toLowerCase() : "";
+        if (actLower.contains("contactpicker") || actLower.contains("forwardpicker")) {
+            return 1; // Confirmed by ContactPicker activity (e.g. during search with filtered results)
+        }
+        return 0;
+    }
+
+    private boolean isForwardOrContactPickerUi(AccessibilityNodeInfo root, int sw, int sh) {
+        if (root == null) return false;
+        int maxToolbarBottom = (int) (sh * 0.18f);
+        String[] toolbarPrefixes = {
+            "forward to", "send to", "share with",
+            "ফরওয়ার্ড", "যাকে ফরওয়ার্ড", "যাকে পাঠাবেন"
+        };
+        for (String prefixTerm : toolbarPrefixes) {
+            if (hasVisibleToolbarPrefixText(root, prefixTerm, sw, sh, maxToolbarBottom)) {
+                return true;
+            }
+        }
+        String[] sectionHeaders = {
+            "Frequently contacted", "Recent chats", "Contacts on WhatsApp",
+            "সাম্প্রতিক চ্যাট", "বারবার যোগাযোগ করা হয়েছে", "প্রায়ই যোগাযোগ করা হয়"
+        };
+        for (String header : sectionHeaders) {
+            if (hasVisibleExactText(root, header)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isStatusScreenDetected(AccessibilityNodeInfo root, boolean allowDeepWalk,
+                                           int navState, boolean hasComposer, boolean isForwardPicker) {
+        if (root == null) return false;
+        String prefix = getPkgIdPrefix(root);
+
+        // If inside a normal Home tab (Chats / Calls / Communities), a Chat conversation,
+        // or the Forward / Send-to contact picker (which displays a "My status" row at top),
+        // ignore background ViewPager status list nodes and "My status" picker rows.
+        if (hasComposer || navState == NAV_SAFE_HOME || isForwardPicker) {
             return false;
         }
         if (navState == NAV_NONE && (isChatsTabActive(root) || isCallsTabActive(root) || isCommunitiesTabActive(root))) {
@@ -1850,7 +1906,8 @@ public class WhatsAppShieldAccessibilityService extends AccessibilityService {
     }
 
     private boolean isChannelScreenDetected(AccessibilityNodeInfo root, boolean allowDeepWalk,
-                                            int navState, boolean hasComposer, int sw, int sh) {
+                                            int navState, boolean hasComposer, boolean isForwardPicker,
+                                            int sw, int sh) {
         if (root == null) return false;
         String prefix = getPkgIdPrefix(root);
 
@@ -1889,8 +1946,8 @@ public class WhatsAppShieldAccessibilityService extends AccessibilityService {
             return true;
         }
 
-        // Fast bail-out if safely on Chats / Calls / Communities Home tab
-        if (navState == NAV_SAFE_HOME) {
+        // Fast bail-out if safely on Chats / Calls / Communities Home tab or Forward contact picker
+        if (navState == NAV_SAFE_HOME || isForwardPicker) {
             return false;
         }
         if (navState == NAV_NONE && (isChatsTabActive(root) || isCallsTabActive(root) || isCommunitiesTabActive(root))) {
@@ -3043,6 +3100,31 @@ public class WhatsAppShieldAccessibilityService extends AccessibilityService {
                 if (isRectOnScreen(b, sw, sh, 2, 2)) return true;
             }
         }
+        return false;
+    }
+
+    private boolean hasVisibleToolbarPrefixText(AccessibilityNodeInfo rootNode, String prefixLower,
+                                                int sw, int sh, int maxToolbarBottom) {
+        if (rootNode == null || prefixLower == null) return false;
+        Rect b = new Rect();
+        try {
+            List<AccessibilityNodeInfo> nodes = rootNode.findAccessibilityNodeInfosByText(prefixLower);
+            if (nodes != null && !nodes.isEmpty()) {
+                for (AccessibilityNodeInfo node : nodes) {
+                    if (node != null && node.isVisibleToUser()) {
+                        node.getBoundsInScreen(b);
+                        if (isRectOnScreen(b, sw, sh, 2, 2) && b.bottom <= maxToolbarBottom) {
+                            CharSequence cs = node.getText();
+                            if (cs != null && cs.toString().trim().toLowerCase().startsWith(prefixLower)) {
+                                recycleNodeList(nodes);
+                                return true;
+                            }
+                        }
+                    }
+                }
+                recycleNodeList(nodes);
+            }
+        } catch (Exception ignored) {}
         return false;
     }
 
