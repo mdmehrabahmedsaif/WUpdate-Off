@@ -25,6 +25,7 @@ public class MainActivity extends AppCompatActivity {
     private Button btnDeviceAdmin;
 
     private SwitchMaterial switchWhatsAppShield;
+    private SwitchMaterial switchMetaAiShield;
     private SharedPreferences prefs;
 
     private DevicePolicyManager devicePolicyManager;
@@ -50,6 +51,7 @@ public class MainActivity extends AppCompatActivity {
         btnDeviceAdmin = findViewById(R.id.btn_device_admin);
 
         switchWhatsAppShield = findViewById(R.id.switch_whatsapp_shield);
+        switchMetaAiShield = findViewById(R.id.switch_meta_ai_shield);
 
         // Setup switch listener
         if (!prefs.contains("block_whatsapp_updates")) {
@@ -58,11 +60,18 @@ public class MainActivity extends AppCompatActivity {
         if (!prefs.contains("block_updates_scrolling")) {
             prefs.edit().putBoolean("block_updates_scrolling", true).apply();
         }
+        if (!prefs.contains("block_meta_ai")) {
+            prefs.edit().putBoolean("block_meta_ai", true).apply();
+        }
 
         boolean currentShieldState = prefs.getBoolean("block_whatsapp_updates", true);
         switchWhatsAppShield.setChecked(currentShieldState);
         WhatsAppShieldAccessibilityService.isBlockingEnabled = currentShieldState;
         WhatsAppShieldAccessibilityService.isScrollBlockingEnabled = currentShieldState;
+
+        boolean currentMetaAiState = prefs.getBoolean("block_meta_ai", true);
+        switchMetaAiShield.setChecked(currentMetaAiState);
+        WhatsAppShieldAccessibilityService.isMetaAiBlockingEnabled = currentMetaAiState;
 
         switchWhatsAppShield.setOnCheckedChangeListener((buttonView, isChecked) -> {
             prefs.edit()
@@ -75,6 +84,17 @@ public class MainActivity extends AppCompatActivity {
                 WhatsAppShieldAccessibilityService.SharedInstance.onBlockingStateChanged();
             }
             Toast.makeText(this, isChecked ? "WhatsApp Shield Enabled" : "WhatsApp Shield Disabled", Toast.LENGTH_SHORT).show();
+        });
+
+        switchMetaAiShield.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            prefs.edit()
+                .putBoolean("block_meta_ai", isChecked)
+                .apply();
+            WhatsAppShieldAccessibilityService.isMetaAiBlockingEnabled = isChecked;
+            if (WhatsAppShieldAccessibilityService.SharedInstance != null) {
+                WhatsAppShieldAccessibilityService.SharedInstance.onBlockingStateChanged();
+            }
+            Toast.makeText(this, isChecked ? "Meta AI Block Enabled" : "Meta AI Block Disabled", Toast.LENGTH_SHORT).show();
         });
 
         // Setup accessibility button
